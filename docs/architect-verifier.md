@@ -407,3 +407,33 @@ Scan all Python files in src/ (ignoring tests, build, and virtualenvs). Process 
 * OpenCode Skills Documentation: [https://opencode.ai/docs/skills/](https://opencode.ai/docs/skills/)
 * OpenCode Migrate from V1 Documentation: [https://opencode.ai/docs/migrate-v1/](https://opencode.ai/docs/migrate-v1/)
 * OpenCode TUI Documentation: [https://opencode.ai/docs/cli/tui/](https://opencode.ai/docs/cli/tui/)
+
+In the OpenCode interface with **`arch-runner`** selected via **Tab**, paste and send this exact prompt to verify and fix your unit tests:
+
+```text
+Find all Python test files under tests/ (excluding virtualenvs and build folders). Process one test file at a time against its target code in src/ using unit-test-verifier. For each Fail, invoke unit-test-fixer on that test file to remove tautological, over-mocked, or unrelated tests and rewrite remaining tests in BDD style asserting outcomes and errors, then re-run unit-test-verifier once before moving to the next test file.
+
+```
+
+### Steps Inside the OpenCode Interface
+
+1. **Select arch-runner:** 10 sec.
+Press **Tab** in the OpenCode prompt bar until `arch-runner` is active.
+*Verification:* The prompt bar displays `arch-runner` as the active agent.
+
+
+2. **Send the Test Audit Prompt:** 10 sec.
+Paste the prompt above into the OpenCode input box and press **Enter**.
+*Verification:* OpenCode reads files under `tests/` and calls `unit-test-verifier` and `unit-test-fixer` one file at a time.
+
+
+3. **Review the Output and Diff:** 1 min.
+Check each fixer output summary and rewritten test block, then run `git diff tests/` in your shell if needed.
+*Verification:* Failed tests are cleaned up or rewritten in BDD style with assertions on behavior and errors.
+
+
+### Sources
+
+* OpenCode TUI Documentation: [https://opencode.ai/docs/cli/tui/](https://opencode.ai/docs/cli/tui/)
+* OpenCode Skills Documentation: [https://opencode.ai/docs/skills/](https://opencode.ai/docs/skills/)
+* Pytest Documentation: [https://docs.pytest.org/en/stable/](https://docs.pytest.org/en/stable/)
