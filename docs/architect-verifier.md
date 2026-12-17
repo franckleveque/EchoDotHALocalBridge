@@ -320,3 +320,7 @@ Run `python3 -m json.tool .opencode/opencode.json` from the repository root.
 3. **Test One Checker and Fixer Cycle:** 2 min.
 Run `ddd-role-checker` on one class, invoke `ddd-role-fixer` if it returns `Misclassified`, and run `ddd-role-checker` again.
 *Verification:* The fixer edits only the target class and the second checker run reports `Verified` with line proof.
+
+### 5. Launch full audit.
+use the arch-runner agent and prompt
+Scan all Python files in src/ (ignoring tests, build, and virtualenvs). Process one file at a time through ddd-role-checker, hexagonal-role-checker, solid-checker, and demeter-checker, invoking only the matching fixer on each failure and re-running that checker once before moving to the next file.
