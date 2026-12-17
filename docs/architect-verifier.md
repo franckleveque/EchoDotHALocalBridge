@@ -1,10 +1,12 @@
-Here is the complete OpenCode v1 multi-agent harness using one single-goal skill and one single-goal agent per concern, with `.opencode/opencode.json` (no em-dashes, no v2-only keys).
+Here is the complete setup in one place. Create these exact files in your repository root, then run the prompt inside the OpenCode interface.
 
-### 1. Complete File Layout
+### 1. Directory Structure to Create
 
 ```text
 .opencode/
   opencode.json
+  mode/
+    arch-runner.md
   skills/
     verify-ddd-role/
       SKILL.md
@@ -22,26 +24,42 @@ Here is the complete OpenCode v1 multi-agent harness using one single-goal skill
       SKILL.md
     fix-demeter-law/
       SKILL.md
+    verify-unit-tests/
+      SKILL.md
+    fix-unit-tests/
+      SKILL.md
 
 ```
 
+### 2. Primary Agent File: `.opencode/mode/arch-runner.md`
+
+```markdown
+---
+description: Primary coordinator that runs single-goal checkers and fixers across the full repository
+tools:
+  write: false
+  edit: false
+  bash: true
 ---
 
-### 2. `.opencode/opencode.json`
+Find all Python files under src/ (ignoring tests, build, and virtualenvs).
+For each file, run these agents one at a time:
+1. ddd-role-checker -> on Misclassified, run ddd-role-fixer, then re-run ddd-role-checker once.
+2. hexagonal-role-checker -> on Misclassified, run hexagonal-role-fixer, then re-run hexagonal-role-checker once.
+3. solid-checker -> on Fail, run solid-fixer, then re-run solid-checker once.
+4. demeter-checker -> on Fail, run demeter-fixer, then re-run demeter-checker once.
+
+For unit test files under tests/, run:
+5. unit-test-verifier -> on Fail, run unit-test-fixer, then re-run unit-test-verifier once.
+
+```
+
+### 3. Config File: `.opencode/opencode.json`
 
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
   "agent": {
-    "arch-runner": {
-      "description": "Runs one single-goal checker at a time and calls the matching single-goal fixer on failures",
-      "tools": {
-        "write": false,
-        "edit": false,
-        "bash": true
-      },
-      "prompt": "Run one checker at a time on the target symbol or file. When a check fails or is misclassified, call only the matching fixer on that exact target, then re-run the checker once to confirm."
-    },
     "ddd-role-checker": {
       "description": "Classifies a Python class by DDD construct and checks whether it matches its claimed role using line numbers",
       "tools": {
@@ -113,15 +131,31 @@ Here is the complete OpenCode v1 multi-agent harness using one single-goal skill
         "bash": false
       },
       "prompt": "Read .opencode/skills/fix-demeter-law/SKILL.md and follow it strictly."
+    },
+    "unit-test-verifier": {
+      "description": "Checks whether unit tests target real behavior, avoid tautologies or mocks of target code, assert outcomes/errors, and follow BDD style",
+      "tools": {
+        "write": false,
+        "edit": false,
+        "bash": false
+      },
+      "prompt": "Read .opencode/skills/verify-unit-tests/SKILL.md and follow it strictly."
+    },
+    "unit-test-fixer": {
+      "description": "Removes tautological or mocked-away tests and rewrites tests in BDD style asserting behavior and errors",
+      "tools": {
+        "write": true,
+        "edit": true,
+        "bash": false
+      },
+      "prompt": "Read .opencode/skills/fix-unit-tests/SKILL.md and follow it strictly."
     }
   }
 }
 
 ```
 
----
-
-### 3. Single-Goal Skills (`SKILL.md`)
+### 4. Skill Files (`SKILL.md`)
 
 #### `.opencode/skills/verify-ddd-role/SKILL.md`
 
@@ -303,24 +337,73 @@ description: Rewrite only a single Law of Demeter call or attribute chain in Pyt
 
 ```
 
+#### `.opencode/skills/verify-unit-tests/SKILL.md`
+
+```markdown
+---
+name: verify-unit-tests
+description: Verify whether Python unit tests cover real target behavior and edge cases, assert outcomes or errors instead of implementation details, and use BDD style.
 ---
 
-### 4. Setup & Verification Steps
+# Verify Unit Tests Only
 
-1. **Write Config and Skill Files:** 1 min.
-Create `.opencode/opencode.json` and the eight `.opencode/skills/<name>/SKILL.md` files listed above, and remove `.opencode/opencode.jsonc` if present.
-*Verification:* Each of the eight skill folders contains a `SKILL.md` file and `.opencode/opencode.json` exists.
+1. Read the target test file and the corresponding production code with line numbers.
+2. Check only these unit test criteria:
+   - Behavior and Functional Need: test corresponds to real behavior and edge cases in the target code (flag tautological tests, over-mocked tests that mock away the target under test, or tests for unrelated code).
+   - Outcome and Error Assertions: assertions verify return values, state outcomes, or raised exceptions rather than internal call counts, private attributes, or implementation details.
+   - BDD Structure: tests express clear Given / When / Then (or describe / it style) setup, action, and expected outcome or error.
+3. Output only:
+   - Symbol: test function or block name (test_file.py:line)
+   - Verdict: [Pass | Fail]
+   - Proof: exact line numbers and observed test behavior.
+
+```
+
+#### `.opencode/skills/fix-unit-tests/SKILL.md`
+
+```markdown
+---
+name: fix-unit-tests
+description: Remove tautological, over-mocked, or unrelated tests and rewrite remaining tests in BDD style asserting outcomes and error handling.
+---
+
+# Fix Unit Tests Only
+
+1. Edit only the reported test file for the failed test items.
+2. Apply only these fixes:
+   - Remove tests that are tautological, mock away the target code's actual logic, or cover unrelated behavior.
+   - Keep and rewrite tests in BDD style (clear Given / When / Then comments or blocks) covering real functional behavior and edge cases.
+   - Assert actual outcomes and error handling rather than implementation details.
+3. Output only a brief summary of what was removed or fixed, followed by the updated test code.
+
+```
+
+### 5. Setup and Execution Steps in the OpenCode Interface
+
+1. **Create All Files and Validate JSON:** 2 min.
+Create `.opencode/opencode.json`, `.opencode/mode/arch-runner.md`, and all ten `SKILL.md` files above, then run `python3 -m json.tool .opencode/opencode.json` in your shell to verify valid JSON.
+*Verification:* `python3 -m json.tool .opencode/opencode.json` exits with status 0 and prints formatted JSON with no errors.
 
 
-2. **Validate JSON Syntax:** 1 min.
-Run `python3 -m json.tool .opencode/opencode.json` from the repository root.
-*Verification:* The command exits with status `0` and outputs valid JSON without syntax or trailing-comma errors.
+2. **Select arch-runner via Tab in the OpenCode Interface:** 15 sec.
+In the OpenCode interface, press **Tab** until `arch-runner` is active in the prompt bar.
+*Verification:* The prompt bar shows `arch-runner` as the active agent.
 
 
-3. **Test One Checker and Fixer Cycle:** 2 min.
-Run `ddd-role-checker` on one class, invoke `ddd-role-fixer` if it returns `Misclassified`, and run `ddd-role-checker` again.
-*Verification:* The fixer edits only the target class and the second checker run reports `Verified` with line proof.
+3. **Paste and Send the Full Repository Prompt:** 10 sec.
+Paste this prompt into the OpenCode input box and press **Enter**:
 
-### 5. Launch full audit.
-use the arch-runner agent and prompt
-Scan all Python files in src/ (ignoring tests, build, and virtualenvs). Process one file at a time through ddd-role-checker, hexagonal-role-checker, solid-checker, and demeter-checker, invoking only the matching fixer on each failure and re-running that checker once before moving to the next file.
+```text
+Scan all Python files in src/ (ignoring tests, build, and virtualenvs). Process one file at a time through ddd-role-checker, hexagonal-role-checker, solid-checker, and demeter-checker, invoking only the matching fixer on each failure and re-running that checker once before moving to the next file. Then scan all Python test files in tests/ one file at a time through unit-test-verifier, invoking unit-test-fixer on each Fail and re-running unit-test-verifier once.
+
+```
+
+*Verification:* OpenCode begins listing files in `src/` and invoking the checker and fixer subagents one file at a time.
+
+
+### Sources
+
+* OpenCode Configuration Reference: [https://opencode.ai/docs/config/](https://opencode.ai/docs/config/)
+* OpenCode Skills Documentation: [https://opencode.ai/docs/skills/](https://opencode.ai/docs/skills/)
+* OpenCode Migrate from V1 Documentation: [https://opencode.ai/docs/migrate-v1/](https://opencode.ai/docs/migrate-v1/)
+* OpenCode TUI Documentation: [https://opencode.ai/docs/cli/tui/](https://opencode.ai/docs/cli/tui/)
